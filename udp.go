@@ -118,10 +118,12 @@ func (udpSess *UdpSession) writeToServer(httpUDP_data []byte) int {
 func (udpSess *UdpSession) udpClientToServer(httpUDP_data []byte) {
 	var payload_len, RLen, WLen int
 	var err error
-	payload := udpBufferPool.Get().([]byte)
+
+	bufPtr := udpBufferPool.Get().(*[]byte)
+	payload := *bufPtr
 
 	defer func() {
-		udpBufferPool.Put(payload)
+		udpBufferPool.Put(bufPtr)
 		udpSess.cConn.Close()
 		udpSess.udpSConn.Close()
 	}()

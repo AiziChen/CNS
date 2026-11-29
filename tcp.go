@@ -45,7 +45,7 @@ func tcpForward(fromConn, toConn net.Conn, payload []byte) {
 		if len(CuteBi_XorCrypt_password) != 0 {
 			CuteBi_XorCrypt_passwordSub = CuteBi_XorCrypt(payload[:RLen], CuteBi_XorCrypt_passwordSub)
 		}
-		toConn.SetWriteDeadline(now.Add(config.Tcp_timeout))
+		toConn.SetWriteDeadline(time.Now().Add(config.Tcp_timeout))
 		if WLen, err = toConn.Write(payload[:RLen]); err != nil || WLen <= 0 {
 			return
 		}

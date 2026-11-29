@@ -9,10 +9,21 @@ import (
 	"time"
 )
 
+const TCP_BUFFER_SIZE = 32 * 1024
+
 var tcpBufferPool sync.Pool = sync.Pool{
 	New: func() interface{} {
-		return make([]byte, 8192)
+		buff := make([]byte, TCP_BUFFER_SIZE)
+		return &buff
 	},
+}
+
+func getTcpBuf() *[]byte {
+	return tcpBufferPool.Get().(*[]byte)
+}
+
+func putTcpBuf(buff *[]byte) {
+	tcpBufferPool.Put(buff)
 }
 
 /* 把fromConn的数据转发到toConn */
@@ -25,15 +36,16 @@ func tcpForward(fromConn, toConn net.Conn, payload []byte) {
 	var RLen, WLen, CuteBi_XorCrypt_passwordSub int
 	var err error
 	for {
-		fromConn.SetReadDeadline(time.Now().Add(config.Tcp_timeout))
-		toConn.SetReadDeadline(time.Now().Add(config.Tcp_timeout))
+		now := time.Now()
+		fromConn.SetReadDeadline(now.Add(config.Tcp_timeout))
+		toConn.SetReadDeadline(now.Add(config.Tcp_timeout))
 		if RLen, err = fromConn.Read(payload); err != nil || RLen <= 0 {
 			return
 		}
 		if len(CuteBi_XorCrypt_password) != 0 {
 			CuteBi_XorCrypt_passwordSub = CuteBi_XorCrypt(payload[:RLen], CuteBi_XorCrypt_passwordSub)
 		}
-		toConn.SetWriteDeadline(time.Now().Add(config.Tcp_timeout))
+		toConn.SetWriteDeadline(now.Add(config.Tcp_timeout))
 		if WLen, err = toConn.Write(payload[:RLen]); err != nil || WLen <= 0 {
 			return
 		}
@@ -97,7 +109,7 @@ func handleTcpSession(cConn net.Conn, header []byte) {
 	// log.Println("Start tcpForward")
 
 	go tcpForward(cConn, sConn, header)
-	newBuff := tcpBufferPool.Get().([]byte)
-	tcpForward(sConn, cConn, newBuff)
-	tcpBufferPool.Put(newBuff)
+	newBuff := getTcpBuf()
+	tcpForward(sConn, cConn, *newBuff)
+	putTcpBuf(newBuff)
 }

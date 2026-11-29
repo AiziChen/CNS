@@ -14,9 +14,12 @@ type UdpSession struct {
 	c2s_CuteBi_XorCrypt_passwordSub, s2c_CuteBi_XorCrypt_passwordSub int
 }
 
+const UDP_BUFFER_SIZE = 64 * 1024
+
 var udpBufferPool sync.Pool = sync.Pool{
 	New: func() interface{} {
-		return make([]byte, 65536)
+		buff := make([]byte, UDP_BUFFER_SIZE)
+		return &buff
 	},
 }
 
@@ -28,10 +31,11 @@ func (udpSess *UdpSession) udpServerToClient() {
 		payload_len, ignore_head_len, WLen int
 		err                                error
 	)
-	payload := udpBufferPool.Get().([]byte)
+	bufPtr := udpBufferPool.Get().(*[]byte)
+	payload := *bufPtr
 
 	defer func() {
-		udpBufferPool.Put(payload)
+		udpBufferPool.Put(bufPtr)
 		udpSess.cConn.Close()
 		udpSess.udpSConn.Close()
 	}()

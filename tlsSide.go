@@ -82,7 +82,7 @@ func (cnsTls *TlsServer) makeCertificateConfig() {
 			certs = append(certs, cer)
 		}
 	}
-	cnsTls.tlsConfig = &tls.Config{Certificates: certs,InsecureSkipVerify:false}
+	cnsTls.tlsConfig = &tls.Config{Certificates: certs, InsecureSkipVerify: false}
 }
 
 func (cnsTls *TlsServer) startTls(listen_addr string) {
@@ -108,6 +108,6 @@ func (cnsTls *TlsServer) startTls(listen_addr string) {
 		}
 		conn.SetKeepAlive(true)
 		conn.SetKeepAlivePeriod(time.Minute)
-		go handleTunnel(tls.Server(conn, cnsTls.tlsConfig), tcpBufferPool.Get().([]byte), nil)
+		go handleTunnel(tls.Server(conn, cnsTls.tlsConfig), getTcpBuf(), nil)
 	}
 }

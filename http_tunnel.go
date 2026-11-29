@@ -38,8 +38,10 @@ func rspHeader(header []byte) []byte {
 	}
 }
 
-func handleTunnel(cConn net.Conn, payload []byte, tlsConfig *tls.Config) {
-	defer tcpBufferPool.Put(payload)
+func handleTunnel(cConn net.Conn, bufPtr *[]byte, tlsConfig *tls.Config) {
+	defer putTcpBuf(bufPtr)
+
+	payload := *bufPtr
 
 	var payloadLen int
 	for {
@@ -102,6 +104,6 @@ func startHttpTunnel(listen_addr string) {
 		}
 		conn.SetKeepAlive(true)
 		conn.SetKeepAlivePeriod(time.Minute)
-		go handleTunnel(conn, tcpBufferPool.Get().([]byte), config.Tls.tlsConfig)
+		go handleTunnel(conn, getTcpBuf(), config.Tls.tlsConfig)
 	}
 }

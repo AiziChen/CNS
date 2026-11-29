@@ -39,31 +39,31 @@
 
 ## 命令行参数说明
 
-| 参数 | 说明 |
-|--------|------|
-| `h` / `help` | 显示帮助 |
-| `json` | json配置文件路径 |
-| `daemon` | 值为true时开启守护进程 |
+| 参数          | 说明                   |
+| ------------- | ---------------------- |
+| `h` / `help`  | 显示帮助               |
+| `config-file` | json配置文件路径       |
+| `daemon`      | 值为true时开启守护进程 |
 
 ---
 
 ## 配置文件说明
 
-| 配置项 | 说明 |
-|--------|------|
-| `Listen_addr` | 字符串数组，监听地址 |
-| `Tcp_timeout` / `Udp_timeout` | 数值，TCP、UDP 超时（单位：秒） |
-| `Proxy_key` | 字符串，从请求头取目标地址的 key，默认 `Host` |
-| `Udp_flag` | 字符串，HTTP请求头中标识 httpUDP 的字符串，默认 `httpUDP` |
-| `Encrypt_password` | 字符串， XOR 加密密码，空则不加密 |
-| `Enable_dns_tcpOverUdp` | 布尔，是否开启 TCP DNS 转 UDP DNS |
-| `Enable_httpDNS` | 布尔，是否开启 HTTP DNS（默认 `true`） |
-| `Enable_TFO` | 布尔，是否开启 TCP FastOpen（仅 Linux + root 生效） |
-| `Pid_path` | 字符串，可选，写入 PID 的文件路径 |
-| `Tls.Listen_addr` | 字符串数组，TLS监听地址 |
-| `Tls.AutoCertHosts` | 字符串数组，按 host 数组生成自签名的TLS证书 |
-| `Tls.CertFile` | 字符串，本地TLS证书文件路径 |
-| `Tls.KeyFile` | 字符串，本地TLS密钥文件路径 |
+| 配置项                        | 说明                                                      |
+| ----------------------------- | --------------------------------------------------------- |
+| `Listen_addr`                 | 字符串数组，监听地址                                      |
+| `Tcp_timeout` / `Udp_timeout` | 数值，TCP、UDP 超时（单位：秒）                           |
+| `Proxy_key`                   | 字符串，从请求头取目标地址的 key，默认 `Host`             |
+| `Udp_flag`                    | 字符串，HTTP请求头中标识 httpUDP 的字符串，默认 `httpUDP` |
+| `Encrypt_password`            | 字符串， XOR 加密密码，空则不加密                         |
+| `Enable_dns_tcpOverUdp`       | 布尔，是否开启 TCP DNS 转 UDP DNS                         |
+| `Enable_httpDNS`              | 布尔，是否开启 HTTP DNS（默认 `true`）                    |
+| `Enable_TFO`                  | 布尔，是否开启 TCP FastOpen（仅 Linux + root 生效）       |
+| `Pid_path`                    | 字符串，可选，写入 PID 的文件路径                         |
+| `Tls.Listen_addr`             | 字符串数组，TLS监听地址                                   |
+| `Tls.AutoCertHosts`           | 字符串数组，按 host 数组生成自签名的TLS证书               |
+| `Tls.CertFile`                | 字符串，本地TLS证书文件路径                               |
+| `Tls.KeyFile`                 | 字符串，本地TLS密钥文件路径                               |
 
 示例配置见 [config/cns.json](config/cns.json)。
 
@@ -73,30 +73,31 @@
 
 ```bash
 go build -ldflags="-w -s" -trimpath -o cns
-./cns -daemon=true -json=cns.json
+./cns -daemon=true -config-file=cns.json
 ```
 
 ---
 
-## Linux一键:  
-~~~~~
-安装: `type curl &>/dev/null && echo 'curl -O' || echo 'wget -O cns.sh'` http://binary.parso.org/cns/cns.sh && sh cns.sh  
-卸载: `type curl &>/dev/null && echo 'curl -O' || echo 'wget -O cns.sh'` http://binary.parso.org/cns/cns.sh && sh cns.sh uninstall  
-~~~~~
+## Linux一键:
+
+```
+安装: `type curl &>/dev/null && echo 'curl -O' || echo 'wget -O cns.sh'` http://binary.parso.org/cns/cns.sh && sh cns.sh
+卸载: `type curl &>/dev/null && echo 'curl -O' || echo 'wget -O cns.sh'` http://binary.parso.org/cns/cns.sh && sh cns.sh uninstall
+```
 
 ---
 
 ## 项目结构（与源码对应）
 
-| 文件 | 职责 |
-|------|------|
-| `cns.go` | 入口、命令行解析、JSON 配置加载、守护进程与 TLS/HTTP 隧道启动 |
-| `http_tunnel.go` | TCP 监听、首包判断 HTTP/非 HTTP、回复隧道头、分流到 HTTP DNS / TCP 会话 / UDP 会话，可选 TLS 包装 |
-| `tcp.go` | 从请求头取 host、TCP 转发、`:53` 时转 dns_tcpOverUdp |
-| `udp.go` | httpUDP 协议解析、UDP 收发、IPv4/IPv6 头与 XOR 加解密 |
-| `dns.go` | HTTP DNS 响应（`dn=`）、TCP DNS 转 UDP DNS（`dns_tcpOverUdp`） |
-| `tlsSide.go` | TLS 监听、证书加载/自动生成、TLS 包装后交给 handleTunnel |
-| `CuteBi_XorCrypt.go` | XOR 流式加解密、Host 的 Base64+XOR 解密 |
-| `sys_isWin.go` / `sys_isNotWin.go` | Windows 与 非 Windows 的 TFO、setMaxNofile、setsid |
+| 文件                               | 职责                                                                                              |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `cns.go`                           | 入口、命令行解析、JSON 配置加载、守护进程与 TLS/HTTP 隧道启动                                     |
+| `http_tunnel.go`                   | TCP 监听、首包判断 HTTP/非 HTTP、回复隧道头、分流到 HTTP DNS / TCP 会话 / UDP 会话，可选 TLS 包装 |
+| `tcp.go`                           | 从请求头取 host、TCP 转发、`:53` 时转 dns_tcpOverUdp                                              |
+| `udp.go`                           | httpUDP 协议解析、UDP 收发、IPv4/IPv6 头与 XOR 加解密                                             |
+| `dns.go`                           | HTTP DNS 响应（`dn=`）、TCP DNS 转 UDP DNS（`dns_tcpOverUdp`）                                    |
+| `tlsSide.go`                       | TLS 监听、证书加载/自动生成、TLS 包装后交给 handleTunnel                                          |
+| `CuteBi_XorCrypt.go`               | XOR 流式加解密、Host 的 Base64+XOR 解密                                                           |
+| `sys_isWin.go` / `sys_isNotWin.go` | Windows 与 非 Windows 的 TFO、setMaxNofile、setsid                                                |
 
 ---

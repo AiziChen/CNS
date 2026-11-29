@@ -81,7 +81,8 @@ func Respond_HttpDNS(cConn net.Conn, header []byte) bool {
 	domain := strings.Split(domainBegin, "&")
 	//log.Println("httpDNS domain: [" + domain[0] + "]")
 	defer cConn.Close()
-	ips, err := net.LookupHost(domain[0])
+	// ips, err := net.LookupHost(domain[0])
+	ips, err := cachedLookupHost(domain[0])
 	if err != nil {
 		cConn.Write([]byte("HTTP/1.0 404 Not Found\r\nConnection: Close\r\nServer: CuteBi Linux Network httpDNS, (%>w<%)\r\nContent-type: charset=utf-8\r\n\r\n<html><head><title>HTTP DNS Server</title></head><body>查询域名失败<br/><br/>By: 萌萌萌得不要不要哒<br/>E-mail: 915445800@qq.com</body></html>"))
 		//log.Println("httpDNS domain: [" + domain[0] + "], Lookup failed")

@@ -108,7 +108,11 @@ func handleTcpSession(cConn net.Conn, header []byte) {
 	/* 开始转发 */
 	// log.Println("Start tcpForward")
 
-	go tcpForward(cConn, sConn, header)
+	go func() {
+		buff := getTcpBuf()
+		defer putTcpBuf(buff)
+		tcpForward(cConn, sConn, *buff)
+	}()
 	newBuff := getTcpBuf()
 	tcpForward(sConn, cConn, *newBuff)
 	putTcpBuf(newBuff)

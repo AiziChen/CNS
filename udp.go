@@ -41,8 +41,9 @@ func (udpSess *UdpSession) udpServerToClient() {
 	}()
 
 	for {
-		udpSess.cConn.SetReadDeadline(time.Now().Add(config.Udp_timeout))
-		udpSess.udpSConn.SetReadDeadline(time.Now().Add(config.Udp_timeout))
+		now := time.Now()
+		udpSess.cConn.SetReadDeadline(now.Add(config.Udp_timeout))
+		udpSess.udpSConn.SetReadDeadline(now.Add(config.Udp_timeout))
 		payload_len, RAddr, err = udpSess.udpSConn.ReadFromUDP(payload[24:] /*24为httpUDP协议头保留使用*/)
 		if err != nil || payload_len <= 0 {
 			return
@@ -138,8 +139,9 @@ func (udpSess *UdpSession) udpClientToServer(httpUDP_data []byte) {
 		}
 	}
 	for {
-		udpSess.cConn.SetReadDeadline(time.Now().Add(config.Udp_timeout))
-		udpSess.udpSConn.SetReadDeadline(time.Now().Add(config.Udp_timeout))
+		now := time.Now()
+		udpSess.cConn.SetReadDeadline(now.Add(config.Udp_timeout))
+		udpSess.udpSConn.SetReadDeadline(now.Add(config.Udp_timeout))
 		RLen, err = udpSess.cConn.Read(payload[payload_len:])
 		if err != nil || RLen <= 0 {
 			return

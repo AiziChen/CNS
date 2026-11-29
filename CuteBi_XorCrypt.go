@@ -10,6 +10,7 @@ var CuteBi_XorCrypt_password []byte
 /* 一个简单的异或加密 */
 func CuteBi_XorCrypt(data []byte, passwordSub int) int {
 	passwordLen := len(CuteBi_XorCrypt_password)
+
 	for dataSub := 0; dataSub < len(data); {
 		data[dataSub] ^= CuteBi_XorCrypt_password[passwordSub] | byte(passwordSub) //如果只是data[dataSub] ^= CuteBi_XorCrypt_password[passwordSub]，则密码"12"跟密码"1212"没用任何区别
 		dataSub++

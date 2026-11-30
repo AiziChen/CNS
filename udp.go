@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"log"
 	"net"
 	"sync"
@@ -80,7 +81,6 @@ func (udpSess *UdpSession) writeToServer(httpUDP_data []byte) int {
 	var (
 		udpAddr                           net.UDPAddr
 		err                               error
-		WLen                              int
 		pkgSub, httpUDP_protocol_head_len int
 		pkgLen                            uint16
 	)
@@ -93,7 +93,7 @@ func (udpSess *UdpSession) writeToServer(httpUDP_data []byte) int {
 		if bytes.HasPrefix(httpUDP_data[pkgSub+3:pkgSub+5], []byte{0, 0}) == false {
 			return 1
 		}
-		if httpUDP_data[5] == 1 {
+		if httpUDP_data[pkgSub+5] == 1 {
 			/* ipv4 */
 			udpAddr.IP = net.IPv4(httpUDP_data[pkgSub+6], httpUDP_data[pkgSub+7], httpUDP_data[pkgSub+8], httpUDP_data[pkgSub+9])
 			udpAddr.Port = int((uint16(httpUDP_data[pkgSub+10]) << 8) | uint16(httpUDP_data[pkgSub+11]))
@@ -108,8 +108,12 @@ func (udpSess *UdpSession) writeToServer(httpUDP_data []byte) int {
 			httpUDP_protocol_head_len = 24
 		}
 		//log.Println("WriteToUdpAddr: ", udpAddr.String())
-		if WLen, err = udpSess.udpSConn.WriteToUDP(httpUDP_data[pkgSub+httpUDP_protocol_head_len:pkgSub+2+int(pkgLen)], &udpAddr); err != nil || WLen <= 0 {
-			return -1
+		if _, err = udpSess.udpSConn.WriteToUDP(httpUDP_data[pkgSub+httpUDP_protocol_head_len:pkgSub+2+int(pkgLen)], &udpAddr); err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return -1
+			}
+			/* 单个包发送失败(目标不可达、端口0等)只丢弃这个包, 不能中断整个UDP会话 */
+			continue
 		}
 	}
 
@@ -164,6 +168,9 @@ func (udpSess *UdpSession) udpClientToServer(httpUDP_data []byte) {
 
 func (udpSess *UdpSession) initUdp(httpUDP_data []byte) bool {
 	if httpUDP_data != nil && len(CuteBi_XorCrypt_password) != 0 {
+		if len(httpUDP_data) < 5 {
+			return false
+		}
 		de := make([]byte, 5)
 		copy(de, httpUDP_data[0:5])
 		CuteBi_XorCrypt(de, 0)
@@ -184,7 +191,10 @@ func (udpSess *UdpSession) initUdp(httpUDP_data []byte) bool {
 
 func handleUdpSession(cConn net.Conn, httpUDP_data []byte) {
 	//defer log.Println("A udp client close")
-
+	/* httpUDP_data指向调用者的缓冲区, 调用者返回后会把它放回池里, 而udpClientToServer还在另一个goroutine里使用, 所以必须复制一份 */
+	if httpUDP_data != nil {
+		httpUDP_data = append([]byte(nil), httpUDP_data...)
+	}
 	udpSess := new(UdpSession)
 	udpSess.cConn = cConn
 	if udpSess.initUdp(httpUDP_data) == false {

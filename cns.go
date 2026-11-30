@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -47,7 +48,7 @@ func pidSaveToFile(pidPath string) {
 		fmt.Println(err)
 		return
 	}
-	fp.WriteString(fmt.Sprintf("%d", os.Getpid()))
+	_, err = fmt.Fprintf(fp, "%d", os.Getpid())
 	if err != nil {
 		fmt.Println(err)
 	}
@@ -61,7 +62,7 @@ func handleCmd() {
 		help, enable_daemon bool
 	)
 
-	flag.StringVar(&jsonConfigPath, "config-file", "", "json config path")
+	flag.StringVar(&jsonConfigPath, "config", "", "json config path")
 	flag.BoolVar(&enable_daemon, "daemon", false, "daemon mode switch")
 	flag.BoolVar(&help, "h", false, "")
 	flag.BoolVar(&help, "help", false, "display this message")
@@ -101,26 +102,81 @@ func handleCmd() {
 }
 
 func strarChileProc() {
-	if os.Getenv("CHILD_PORC") != "true" {
-		var runCmd exec.Cmd
+	if os.Getenv("CHILD_PORC") == "true" {
+		return
+	}
+	/* pid文件记录守护(父)进程的pid, 这样kill这个pid时子进程不会被自动重新拉起 */
+	if config.Pid_path != "" {
+		pidSaveToFile(config.Pid_path)
+	}
+
+	var (
+		mu    sync.Mutex
+		child *os.Process
+	)
+	stopCh := make(chan struct{})
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP, syscall.SIGQUIT)
+	go func() {
+		<-sigCh
+		close(stopCh)
+		mu.Lock()
+		if child != nil {
+			child.Kill()
+		}
+		mu.Unlock()
+	}()
+
+	delay := time.Second
+	for {
+		select {
+		case <-stopCh:
+			os.Exit(0)
+		default:
+		}
 
 		cmd := exec.Command(os.Args[0], os.Args[1:]...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		cmd.Env = []string{"CHILD_PORC=true"}
-		sigCh := make(chan os.Signal, 1)
-		signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP, syscall.SIGQUIT)
-		go func() {
-			<-sigCh
-			cmd = nil
-			runCmd.Process.Kill()
-		}()
-		for {
-			if cmd == nil {
-				os.Exit(1)
+
+		startTime := time.Now()
+		mu.Lock()
+		err := cmd.Start()
+		if err == nil {
+			child = cmd.Process
+			select { /* 信号恰好在启动子进程的同时到达 */
+			case <-stopCh:
+				child.Kill()
+			default:
 			}
-			//同一个内存的exec.Cmd不能重复启动程序，所以需要复制到新的内存
-			runCmd = *cmd
-			runCmd.Run()
+		}
+		mu.Unlock()
+		if err != nil {
+			log.Println(err)
+		} else {
+			cmd.Wait()
+			mu.Lock()
+			child = nil
+			mu.Unlock()
+		}
+		select {
+		case <-stopCh:
+			os.Exit(0)
+		default:
+		}
+		/* 子进程退出后退避重启, 避免启动就崩溃时CPU空转 */
+		if time.Since(startTime) > 10*time.Second {
+			delay = time.Second
+		} else {
+			delay *= 2
+			if delay > 30*time.Second {
+				delay = 30 * time.Second
+			}
+		}
+		select {
+		case <-stopCh:
+			os.Exit(0)
+		case <-time.After(delay):
 		}
 	}
 }
@@ -140,9 +196,6 @@ func main() {
 	if config.Enable_TFO == true && os.Geteuid() != 0 {
 		config.Enable_TFO = false
 		fmt.Println("Warnning: TFO cannot be opened: CNS effective UID isn't 0(root).")
-	}
-	if config.Pid_path != "" {
-		pidSaveToFile(config.Pid_path)
 	}
 	if len(config.Tls.Listen_addr) > 0 {
 		config.Tls.makeCertificateConfig()

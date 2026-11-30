@@ -22,6 +22,9 @@ type TlsServer struct {
 
 func createCertificate(hosts string) ([]byte, []byte) {
 	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		log.Fatalf("Failed to generate key: %v", err)
+	}
 	notBefore := time.Now()
 	notAfter := notBefore.Add(365 * 24 * time.Hour)
 	serialNumberLimit := new(big.Int).Lsh(big.NewInt(1), 128)
@@ -41,12 +44,9 @@ func createCertificate(hosts string) ([]byte, []byte) {
 		BasicConstraintsValid: true,
 	}
 
-	for _, h := range hosts {
-		/*if ip := net.ParseIP(string(h)); ip != nil {
-			template.IPAddresses = append(template.IPAddresses, ip)
-		} else {*/
-		template.DNSNames = append(template.DNSNames, string(h))
-		//}
+	/* hosts是一个字符串, 不能用range遍历(会按字符拆开) */
+	if hosts != "" {
+		template.DNSNames = []string{hosts}
 	}
 
 	certDER, err := x509.CreateCertificate(rand.Reader, &template, &template, &priv.PublicKey, priv)
@@ -64,9 +64,8 @@ func (cnsTls *TlsServer) makeCertificateConfig() {
 	certs := make([]tls.Certificate, 0)
 	if cnsTls.CertFile != "" && cnsTls.KeyFile != "" {
 		cer, err := tls.LoadX509KeyPair(cnsTls.CertFile, cnsTls.KeyFile)
-		if err != nil {
-			log.Println(err)
-			return
+		if err != nil { /* 证书加载失败必须退出, 否则tlsConfig为nil, 第一个连接就会panic */
+			log.Fatal(err)
 		}
 		certs = append(certs, cer)
 	} else {
@@ -76,7 +75,7 @@ func (cnsTls *TlsServer) makeCertificateConfig() {
 		for _, h := range cnsTls.AutoCertHosts {
 			cer, err := tls.X509KeyPair(createCertificate(h))
 			if err != nil {
-				log.Println(err)
+				log.Fatal(err)
 				return
 			}
 			certs = append(certs, cer)
@@ -86,21 +85,19 @@ func (cnsTls *TlsServer) makeCertificateConfig() {
 }
 
 func (cnsTls *TlsServer) startTls(listen_addr string) {
-	var conn *net.TCPConn
-
 	listener, err := net.Listen("tcp", listen_addr)
-	if config.Enable_TFO {
-		enableTcpFastopen(listener)
-	}
-	defer listener.Close()
-	if err != nil {
+	if err != nil { /* 必须先检查err, listener为nil时调用它的方法会panic */
 		log.Println(err)
 		return
+	}
+	defer listener.Close()
+	if config.Enable_TFO {
+		enableTcpFastopen(listener)
 	}
 	tcpListener := listener.(*net.TCPListener)
 
 	for {
-		conn, err = tcpListener.AcceptTCP()
+		conn, err := tcpListener.AcceptTCP()
 		if err != nil {
 			log.Println(err)
 			time.Sleep(3 * time.Second)

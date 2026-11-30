@@ -39,11 +39,11 @@
 
 ## 命令行参数说明
 
-| 参数          | 说明                   |
-| ------------- | ---------------------- |
-| `h` / `help`  | 显示帮助               |
-| `config-file` | json配置文件路径       |
-| `daemon`      | 值为true时开启守护进程 |
+| 参数         | 说明                   |
+| ------------ | ---------------------- |
+| `h` / `help` | 显示帮助               |
+| `-config`    | cns json配置文件路径   |
+| `daemon`     | 值为true时开启守护进程 |
 
 ---
 
@@ -73,7 +73,7 @@
 
 ```bash
 go build -ldflags="-w -s" -trimpath -o cns
-./cns -daemon=true -config-file=cns.json
+./cns -daemon=true -config=cns.json
 ```
 
 ---

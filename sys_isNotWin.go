@@ -1,3 +1,4 @@
+//go:build !windows
 // +build !windows
 
 package main
@@ -18,7 +19,11 @@ func setsid() {
 
 func enableTcpFastopen(listener net.Listener) {
 	const CNS_TCP_FASTOPEN int = 0x17
-	f, _ := listener.(*net.TCPListener).File()
+	f, err := listener.(*net.TCPListener).File()
+	if err != nil {
+		log.Println(err)
+		return
+	}
 	if err := syscall.SetsockoptInt(int(f.Fd()), syscall.IPPROTO_TCP, CNS_TCP_FASTOPEN, 1); err != nil {
 		log.Println(err)
 	}

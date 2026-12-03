@@ -69,7 +69,7 @@ func handleCmd() {
 		help, enable_daemon bool
 	)
 
-	flag.StringVar(&jsonConfigPath, "json", "", "json config path")
+	flag.StringVar(&jsonConfigPath, "config", "", "json config path")
 	flag.BoolVar(&enable_daemon, "daemon", false, "daemon mode switch")
 	flag.BoolVar(&help, "h", false, "")
 	flag.BoolVar(&help, "help", false, "display this message")

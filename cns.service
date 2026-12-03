@@ -8,7 +8,7 @@ Wants=network-online.target
 
 [Service]
 Environment=CHILD_PORC=true
-ExecStart=/usr/local/bin/cns -json /etc/cns/cns.json
+ExecStart=/usr/local/bin/cns -config /etc/cns/cns.json
 DynamicUser=yes
 Restart=on-failure
 RestartSec=3

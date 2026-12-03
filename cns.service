@@ -1,0 +1,37 @@
+# 示例 systemd 单元: 放到 /etc/systemd/system/cns.service
+# 由 systemd 负责守护和重启, 所以设置 CHILD_PORC=true 跳过程序内置的守护进程逻辑, 也不要使用 -daemon 参数.
+# DynamicUser 下证书文件必须对所有人可读(或改用固定的 User= 并设置文件属主).
+[Unit]
+Description=CNS proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Environment=CHILD_PORC=true
+ExecStart=/usr/local/bin/cns -json /etc/cns/cns.json
+DynamicUser=yes
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=1048576
+
+# 权限收紧
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+# 如果要监听1024以下的端口, 取消下一行注释:
+#AmbientCapabilities=CAP_NET_BIND_SERVICE
+#CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

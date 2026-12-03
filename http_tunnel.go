@@ -2,9 +2,12 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha1"
 	"crypto/tls"
+	"encoding/base64"
 	"log"
 	"net"
+	"strings"
 	"time"
 )
 
@@ -31,13 +34,27 @@ func isHttpHeader(header []byte) bool {
 	return false
 }
 
+/* 按RFC 6455计算Sec-WebSocket-Accept; 请求里没有key时(自定义客户端)返回RFC示例里的固定值 */
+func wsAccept(header []byte) string {
+	const guid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+	const keyName = "sec-websocket-key:"
+	for _, line := range bytes.Split(header, []byte("\n")) {
+		if len(line) > len(keyName) && strings.EqualFold(string(line[:len(keyName)]), keyName) {
+			sum := sha1.Sum([]byte(strings.TrimSpace(string(line[len(keyName):])) + guid))
+			return base64.StdEncoding.EncodeToString(sum[:])
+		}
+	}
+	return "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+}
+
+/* 响应头不带任何自定义的Server标识, 避免被扫描器识别 */
 func rspHeader(header []byte) []byte {
 	if bytes.Contains(header, []byte("WebSocket")) == true {
-		return []byte("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: CuteBi Network Tunnel, (%>w<%)\r\n\r\n")
+		return []byte("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + wsAccept(header) + "\r\n\r\n")
 	} else if bytes.HasPrefix(header, []byte("CON")) == true {
-		return []byte("HTTP/1.1 200 Connection established\r\nServer: CuteBi Network Tunnel, (%>w<%)\r\nConnection: keep-alive\r\n\r\n")
+		return []byte("HTTP/1.1 200 Connection established\r\nConnection: keep-alive\r\n\r\n")
 	} else {
-		return []byte("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nServer: CuteBi Network Tunnel, (%>w<%)\r\nConnection: keep-alive\r\n\r\n")
+		return []byte("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: keep-alive\r\n\r\n")
 	}
 }
 
@@ -64,16 +81,18 @@ func (c *prefixConn) CloseWrite() error {
 
 func handleTunnel(cConn net.Conn, bufPtr *[]byte, tlsConfig *tls.Config) {
 	/* payload只在本函数的同步流程里使用, 不会再传给其他goroutine, 所以返回时放回池里是安全的 */
-	defer putTcpBuf(bufPtr)
-
+	defer putHdrBuf(bufPtr)
 	payload := *bufPtr
+
 	var payloadLen, headerEnd int
+	/* 整个请求头(tls监听时包括握手)必须在Header_timeout内收完, 防止slowloris */
+	headerDeadline := time.Now().Add(config.Header_timeout)
 	for {
 		if payloadLen == len(payload) { /* 请求头过大 */
 			cConn.Close()
 			return
 		}
-		cConn.SetReadDeadline(time.Now().Add(config.Tcp_timeout))
+		cConn.SetReadDeadline(headerDeadline)
 		RLen, err := cConn.Read(payload[payloadLen:]) /* 必须追加到已读数据后面, 不能从头覆盖 */
 		if RLen > 0 {
 			payloadLen += RLen
@@ -93,6 +112,7 @@ func handleTunnel(cConn net.Conn, bufPtr *[]byte, tlsConfig *tls.Config) {
 			break
 		}
 	}
+	cConn.SetReadDeadline(time.Time{}) /* 请求头阶段结束, 后面的流程会自己设置超时 */
 	if isHttpHeader(payload[:payloadLen]) == false {
 		/* 转为tls的conn */
 		if tlsConfig != nil {
@@ -106,6 +126,18 @@ func handleTunnel(cConn net.Conn, bufPtr *[]byte, tlsConfig *tls.Config) {
 			cConn = &prefixConn{Conn: cConn, prefix: append([]byte(nil), payload[headerEnd:payloadLen]...)}
 		}
 		if config.Enable_httpDNS == false || Respond_HttpDNS(cConn, header) == false { /*优先处理httpDNS请求*/
+			isUdp := bytes.Contains(header, []byte(config.Udp_flag))
+			var host string
+			if !isUdp {
+				/* 先验证再响应: 没有(或解密不出)目标地址的请求伪装成普通网站的404, 不暴露代理特征 */
+				host = getProxyHost(header)
+				if host == "" {
+					vlog("reject %s: no valid proxy host", remoteIP(cConn))
+					cConn.Write(notFoundRsp)
+					cConn.Close()
+					return
+				}
+			}
 			if WLen, err := cConn.Write(rspHeader(header)); err != nil || WLen <= 0 {
 				cConn.Close()
 				return
@@ -114,20 +146,20 @@ func handleTunnel(cConn net.Conn, bufPtr *[]byte, tlsConfig *tls.Config) {
 			if tlsConfig != nil {
 				cConn = tls.Server(cConn, tlsConfig)
 			}
-			if bytes.Contains(header, []byte(config.Udp_flag)) == true {
+			if isUdp {
 				handleUdpSession(cConn, nil)
 			} else {
-				handleTcpSession(cConn, header)
+				handleTcpSession(cConn, host)
 			}
 		}
 	}
 }
 
-func startHttpTunnel(listen_addr string) {
-
+func startHttpTunnel(listen_addr string, started chan<- bool) {
 	listener, err := net.Listen("tcp", listen_addr)
 	if err != nil { /* 必须先检查err, listener为nil时调用它的方法会panic */
 		log.Println(err)
+		started <- false
 		return
 	}
 	defer listener.Close()
@@ -135,6 +167,7 @@ func startHttpTunnel(listen_addr string) {
 		enableTcpFastopen(listener)
 	}
 	tcpListener := listener.(*net.TCPListener)
+	started <- true
 
 	for {
 		conn, err := tcpListener.AcceptTCP()
@@ -145,6 +178,8 @@ func startHttpTunnel(listen_addr string) {
 		}
 		conn.SetKeepAlive(true)
 		conn.SetKeepAlivePeriod(time.Minute)
-		go handleTunnel(conn, getTcpBuf(), config.Tls.tlsConfig)
+		serveAccepted(conn, func(c net.Conn) {
+			handleTunnel(c, getHdrBuf(), config.Tls.tlsConfig)
+		})
 	}
 }

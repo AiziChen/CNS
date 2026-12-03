@@ -10,7 +10,7 @@ import (
 
 const (
 	dnsCacheTTL      = 45 * time.Second
-	dnsNegTTL        = 5 * time.Second // cache failures briefly to blunt floods
+	dnsNegTTL        = 5 * time.Second /* 失败的结果也短暂缓存, 减轻被刷的压力 */
 	dnsCacheMax      = 4096
 	dnsLookupTimeout = 5 * time.Second
 )
@@ -38,8 +38,8 @@ var dnsState = struct {
 
 func cloneIPs(s []string) []string { return append([]string(nil), s...) }
 
-// cachedLookupHost is net.LookupHost with a TTL cache and de-duplication
-// of concurrent lookups for the same name.
+/* 带TTL缓存的net.LookupHost, 同一个域名的并发查询只会真正查询一次.
+   Go的解析器拿不到记录的TTL, 所以用固定的45秒(小于httpDNS返回的60秒) */
 func cachedLookupHost(host string) ([]string, error) {
 	key := strings.ToLower(strings.TrimSuffix(host, "."))
 	st := &dnsState
@@ -49,7 +49,7 @@ func cachedLookupHost(host string) ([]string, error) {
 		st.Unlock()
 		return cloneIPs(e.ips), e.err
 	}
-	if c, ok := st.inflight[key]; ok { // someone is already resolving it
+	if c, ok := st.inflight[key]; ok { /* 已经有人在查询了, 等它的结果 */
 		st.Unlock()
 		c.wg.Wait()
 		return cloneIPs(c.ips), c.err
@@ -58,6 +58,18 @@ func cachedLookupHost(host string) ([]string, error) {
 	c.wg.Add(1)
 	st.inflight[key] = c
 	st.Unlock()
+
+	/* 即使查询过程panic也要唤醒等待的goroutine并清理inflight */
+	finished := false
+	defer func() {
+		if !finished {
+			st.Lock()
+			delete(st.inflight, key)
+			st.Unlock()
+			c.err = context.Canceled
+			c.wg.Done()
+		}
+	}()
 
 	ctx, cancel := context.WithTimeout(context.Background(), dnsLookupTimeout)
 	c.ips, c.err = net.DefaultResolver.LookupHost(ctx, host)
@@ -70,12 +82,12 @@ func cachedLookupHost(host string) ([]string, error) {
 	now := time.Now()
 	st.Lock()
 	if len(st.cache) >= dnsCacheMax {
-		for k, e := range st.cache { // drop expired first
+		for k, e := range st.cache { /* 先清理过期的 */
 			if now.After(e.exp) {
 				delete(st.cache, k)
 			}
 		}
-		for k := range st.cache { // still full: drop arbitrary entries
+		for k := range st.cache { /* 还是满的: 随机删到有空位 */
 			if len(st.cache) < dnsCacheMax {
 				break
 			}
@@ -85,6 +97,7 @@ func cachedLookupHost(host string) ([]string, error) {
 	st.cache[key] = dnsEntry{ips: c.ips, err: c.err, exp: now.Add(ttl)}
 	delete(st.inflight, key)
 	st.Unlock()
+	finished = true
 	c.wg.Done()
 
 	return cloneIPs(c.ips), c.err

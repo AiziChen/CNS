@@ -1,38 +1,66 @@
 {
-  "//": "tcp超时, 默认600秒",
+  "//": "tcp超时(秒), 默认600",
   "Tcp_timeout": 600,
 
-  "//": "udp超时, 默认30秒",
+  "//": "udp超时(秒), 默认30",
   "Udp_timeout": 30,
 
-  "//": "http_tunnel监听地址, 可设置多个",
+  "//": "读完整个请求头(tls监听时包括握手)的时限(秒), 默认10, 防slowloris",
+  "Header_timeout": 10,
+
+  "//": "最大同时连接数和单个IP的最大连接数, 默认50000和2000, 设为0表示不限制(来自本机回环地址的连接不受单IP限制)",
+  "Max_conns": 50000,
+  "Max_conns_per_ip": 2000,
+
+  "//": "是否允许代理访问本机/内网/链路本地(169.254.x.x)等地址, 默认false(禁止), 开启后任何能连上本服务的人都能访问服务器所在内网",
+  "Allow_private_dest": false,
+
+  "//": "是否在日志里记录目标地址、客户端IP等敏感信息, 默认false",
+  "Verbose": false,
+
+  "//": "日志文件路径, 默认空. 使用-daemon=true时不设置的话所有日志都会丢失; 用systemd运行时不需要设置",
+  "Log_path": "",
+
+  "//": "PID文件路径, 默认空(不写PID文件)",
+  "Pid_path": "",
+
+  "//": "每个转发方向的缓冲区大小(字节), 默认32768(范围4096~1048576), 每个TCP会话占用2倍该大小的内存",
+  "Buffer_size": 32768,
+
+  "//": "没有encrypt_password、没有tls时用splice零拷贝转发, 默认false. 该模式没有空闲超时, 靠TCP keepalive发现断开的对端",
+  "Enable_splice": false,
+
+  "//": "http_tunnel监听地址, 可设置多个. 没有默认值, 至少要配置一个(这里的值只是示例)",
   "listen_addr": [":2222", ":12224"],
 
   "//": "设定请求头中获取host的key, 默认Host",
-  "proxy_key": "Host",
+  "proxy_key": "Meng",
 
-  "//": "加密密码, 默认没有密码(普通http_tunnel代理)",
-  "encrypt_password": "password",
+  "//": "请求头中标识httpUDP会话的字符串, 默认httpUDP",
+  "udp_flag": "httpUDP",
 
-  "//": "开启tcpDNS转udpDNS, 可稍微加快DNS解析速度, 默认关闭",
-  "Enable_dns_tcpOverUdp": true,
+  "//": "加密密码, 默认空(不加密, 普通http_tunnel代理). 为空时任何能连上服务的人都能使用代理, 建议设置",
+  "encrypt_password": "",
 
-  "//": "开启httpDNS, httpDNS无需http_tunnel握手, 可稍微加快DNS解析速度, 默认关闭",
+  "//": "开启tcpDNS转udpDNS, 可稍微加快DNS解析速度, 默认false",
+  "Enable_dns_tcpOverUdp": false,
+
+  "//": "开启httpDNS, httpDNS无需http_tunnel握手, 可稍微加快DNS解析速度, 默认true",
   "Enable_httpDNS": true,
 
-  "//": "开启tcpFastOpen, 可稍微加快创建连接速度(免流可能不适用), 默认关闭",
+  "//": "开启tcpFastOpen, 可稍微加快创建连接速度(仅Linux, 免流可能不适用), 默认false",
   "Enable_TFO": false,
 
-  "//": "以下是tls配置",
+  "//": "以下是tls配置, 默认不监听tls",
   "Tls": {
-    "//": "tls监听地址, 可设置多个",
-    "listen_addr": ["127.0.0.1:8978", "[::1]:1224", ":9635"],
+    "//": "tls监听地址, 可设置多个, 默认空(不启用tls). 例如: [\"127.0.0.1:8978\", \"[::1]:1224\", \":9635\"]",
+    "listen_addr": [],
 
-    "//": "自动生成指定host的ssl/tls证书(如果留空则所有host都可以连接)",
-    "AutoCertHosts": ["m.baidu.com", "yaohuo.me", "mymy.ip"],
+    "//": "自动生成指定host的自签名证书, 默认空(留空则所有host都可以连接). 例如: [\"m.baidu.com\"]",
+    "AutoCertHosts": [],
 
-    "//": "手动指定cert和key文件, 两者必须同时存在，文件加载失败时程序会直接退出",
-    "CertFile": "cert.pem",
-    "KeyFile": "key.pem"
+    "//": "手动指定cert和key文件, 默认空. 两者必须同时设置, 键名必须是CertFile和KeyFile. 文件加载失败时程序会直接退出",
+    "CertFile": "",
+    "KeyFile": ""
   }
 }

@@ -20,6 +20,13 @@ type TlsServer struct {
 	tlsConfig                  *tls.Config
 }
 
+func certCommonName(host string) string {
+	if host == "" {
+		return "localhost"
+	}
+	return host
+}
+
 func createCertificate(hosts string) ([]byte, []byte) {
 	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -35,7 +42,7 @@ func createCertificate(hosts string) ([]byte, []byte) {
 	template := x509.Certificate{
 		SerialNumber: serialNumber,
 		Subject: pkix.Name{
-			Organization: []string{"Acme Co"},
+			CommonName: certCommonName(hosts), /* 不再使用Go示例代码里众所周知的"Acme Co" */
 		},
 		NotBefore:             notBefore,
 		NotAfter:              notAfter,
@@ -76,18 +83,18 @@ func (cnsTls *TlsServer) makeCertificateConfig() {
 			cer, err := tls.X509KeyPair(createCertificate(h))
 			if err != nil {
 				log.Fatal(err)
-				return
 			}
 			certs = append(certs, cer)
 		}
 	}
-	cnsTls.tlsConfig = &tls.Config{Certificates: certs, InsecureSkipVerify: false}
+	cnsTls.tlsConfig = &tls.Config{Certificates: certs, MinVersion: tls.VersionTLS12}
 }
 
-func (cnsTls *TlsServer) startTls(listen_addr string) {
+func (cnsTls *TlsServer) startTls(listen_addr string, started chan<- bool) {
 	listener, err := net.Listen("tcp", listen_addr)
 	if err != nil { /* 必须先检查err, listener为nil时调用它的方法会panic */
 		log.Println(err)
+		started <- false
 		return
 	}
 	defer listener.Close()
@@ -95,6 +102,7 @@ func (cnsTls *TlsServer) startTls(listen_addr string) {
 		enableTcpFastopen(listener)
 	}
 	tcpListener := listener.(*net.TCPListener)
+	started <- true
 
 	for {
 		conn, err := tcpListener.AcceptTCP()
@@ -105,6 +113,8 @@ func (cnsTls *TlsServer) startTls(listen_addr string) {
 		}
 		conn.SetKeepAlive(true)
 		conn.SetKeepAlivePeriod(time.Minute)
-		go handleTunnel(tls.Server(conn, cnsTls.tlsConfig), getTcpBuf(), nil)
+		serveAccepted(conn, func(c net.Conn) {
+			handleTunnel(tls.Server(c, cnsTls.tlsConfig), getHdrBuf(), nil)
+		})
 	}
 }
